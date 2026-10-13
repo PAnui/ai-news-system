@@ -1,0 +1,20 @@
+### 根路径
+GET http://127.0.0.1:8000/
+
+### 新闻分类列表
+GET http://127.0.0.1:8000/api/news/categories
+
+### 新闻列表（按分类）
+GET http://127.0.0.1:8000/api/news/list?categoryId=1&page=1&pageSize=10
+
+### 新闻详情
+GET http://127.0.0.1:8000/api/news/detail?id=1
+
+### 用户注册
+POST http://127.0.0.1:8000/api/user/register
+Content-Type: application/json
+
+{
+  "username": "test_user",
+  "password": "123456"
+}

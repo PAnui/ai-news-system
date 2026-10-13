@@ -1,0 +1,17 @@
+# Web 框架与服务器
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+
+# 异步 ORM + MySQL 驱动
+sqlalchemy[asyncio]>=2.0.0
+aiomysql>=0.2.0
+
+# 数据校验（FastAPI 自带，显式锁定版本）
+pydantic>=2.0.0
+
+# 注册接口接收表单/JSON 数据用
+python-multipart>=0.0.9
+
+# 后面 44 集 生成 Token / 密码加密 会用到，先装上
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4

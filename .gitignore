@@ -1,0 +1,26 @@
+# 环境变量（含密钥，不能传）
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 前端
+xwzx-news/node_modules/
+xwzx-news/dist/
+
+# 临时文件
+tmp_*.png
