@@ -21,6 +21,7 @@ Thumbs.db
 # 前端
 xwzx-news/node_modules/
 xwzx-news/dist/
+xwzx-news/.vite/
 
 # 临时文件
 tmp_*.png

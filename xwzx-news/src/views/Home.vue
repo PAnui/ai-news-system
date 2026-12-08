@@ -304,6 +304,14 @@ const onLoad = () => {
   height: 44px; /* 与van-tabs__wrap高度一致 */
   display: flex;
   align-items: center;
+  justify-content: center;
+}
+
+/* 桌面端：贴到 750px 容器的右边缘，而不是屏幕最右 */
+@media screen and (min-width: 751px) {
+  .more-options {
+    right: calc((100vw - 750px) / 2);
+  }
 }
 
 .more-tab {

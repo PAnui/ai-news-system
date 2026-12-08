@@ -25,7 +25,7 @@
                 @click="goDetail(ref.id)"
               >
                 <span class="ref-index">{{ ri + 1 }}</span>
-                <img v-if="ref.image" :src="ref.image" class="ref-thumb" @error="hideImg" />
+                <img v-if="ref.image" :src="ref.image" class="ref-thumb" @error="hideImg" @load="onThumbLoad" />
                 <div class="ref-body">
                   <div class="ref-name">{{ ref.title }}</div>
                   <div class="ref-meta">{{ ref.tags }} · {{ ref.publishTime }}</div>
@@ -82,6 +82,11 @@ const router = useRouter();
 
 const goDetail = (id) => router.push(`/news/detail/${id}`);
 const hideImg = (e) => { e.target.style.visibility = 'hidden'; };
+
+// 缩略图加载完会撑高布局，跟着滚一次，避免最后一张卡片被切掉
+const onThumbLoad = () => {
+  nextTick(scrollToBottom);
+};
 
 // 格式化消息内容（支持Markdown）
 const formatMessage = (content) => {
@@ -175,6 +180,8 @@ const fetchAIResponse = async (userMessage) => {
           // 后端先推来源列表，渲染成卡片放在回答下方
           if (json.type === 'references') {
             messages.value[messages.value.length - 1].references = json.data || [];
+            await nextTick();
+            scrollToBottom();
             continue;
           }
 
