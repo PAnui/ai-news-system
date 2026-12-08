@@ -1,7 +1,15 @@
+import os
+
+from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession, create_async_engine
 
-# 数据库URL，改成你自己的账号、库名
-ASYNC_DATABASE_URL = "mysql+aiomysql://root:root@localhost:3306/news_app?charset=utf8mb4"
+load_dotenv()
+
+# 数据库URL，优先读环境变量 DATABASE_URL，没配则用本地默认值
+ASYNC_DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "mysql+aiomysql://root:root@localhost:3306/news_app?charset=utf8mb4",
+)
 
 # 创建异步引擎
 async_engine = create_async_engine(

@@ -66,6 +66,7 @@ npm run dev
 | `DEEPSEEK_API_URL` | 默认 `https://api.deepseek.com/chat/completions` |
 | `DEEPSEEK_MODEL` | 默认 `deepseek-chat` |
 | `DASHSCOPE_API_KEY` | 阿里云百炼密钥，向量化与重排都需要，不填则 RAG 自动降级为关键词检索 |
+| `DATABASE_URL` | 数据库连接串，不填默认 `root:root@localhost:3306/news_app` |
 | `SECRET_KEY` | JWT 签名密钥，不填会用开发默认值并打印警告 |
 
 数据库连接在 `config/db_conf.py`，Redis 连接在 `config/cache_conf.py`。
@@ -74,6 +75,7 @@ npm run dev
 
 ```bash
 # 1. 建表并导入新闻（含 news_vector 向量表结构）
+#    想导入到别的库名，先改 database.sql 第 5 行的 USE news_app
 mysql -uroot -p news_app < database.sql
 
 # 2. 打标签（调用 DeepSeek，403 条几分钱）
@@ -84,9 +86,12 @@ python review_tags.py --apply
 
 # 4. 生成新闻向量写入 news_vector（约 40 秒、3.2 万 token，幂等可重复跑）
 python embed_news.py
+
+# 5. 按标签回填封面插画（可选，不做的话配图是占位外链）
+python fix_covers.py --apply
 ```
 
-四步跑完 RAG 才是完整的。如果跳过第 4 步，`news_vector` 是空表，问答会自动降级成关键词检索——能答，但不认同义词。
+五步跑完 RAG 才是完整的。如果跳过第 4 步，`news_vector` 是空表，问答会自动降级成关键词检索——能答，但不认同义词。
 
 标签体系是 12 词固定词表：政策、经济、科技、民生、国际、军事、教育、医疗、文化、体育、环保、交通。每条新闻固定 3 个标签，同义只保留一个，便于筛选与检索。
 
@@ -121,6 +126,7 @@ python embed_news.py
 ├── add_tags.py      # 批量打标签脚本
 ├── review_tags.py   # 标签规则复核脚本
 ├── embed_news.py    # 批量生成新闻向量脚本
+├── fix_covers.py    # 按标签回填封面插画
 ├── check_embedding.py  # embedding 接口自检
 ├── check_rerank.py     # rerank 接口自检
 ├── test_rag.py      # RAG 召回自检（不经过 HTTP、不调大模型）
@@ -129,7 +135,7 @@ python embed_news.py
 
 ## 已知限制
 
-- 配图为 12 个标签 × 3 张的扁平插画（`xwzx-news/public/covers`），按标签和标题关键词分配，同一标签下若干条新闻会共用同一张图，不是逐条定制。`database.sql` 里 `image` 字段是占位外链，导入后需要按标签回填成 `/covers/*.jpg` 才能和截图一致。
+- 配图为 12 个标签 × 3 张的扁平插画（`xwzx-news/public/covers`），按标签和标题关键词分配，同一标签下若干条新闻会共用同一张图，不是逐条定制。`database.sql` 里 `image` 是占位外链，跑一次 `python fix_covers.py --apply` 就按标签回填成本地插画。
 - 新闻数据为静态导入，没有后台编辑与新增接口，因此缓存不做主动失效，只靠 TTL 过期。
 - 新增新闻后向量表不会自动更新，需要重跑 `python embed_news.py`（幂等，只补缺的）。
 - 浏览量按「同一 IP 30 分钟去重」计数，多设备/多 IP 仍会重复计。
