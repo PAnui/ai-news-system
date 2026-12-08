@@ -8,7 +8,9 @@
 - FastAPI（异步 Web 框架）
 - SQLAlchemy 2.0 + aiomysql（异步 ORM）
 - Redis（旁路缓存 Cache-Aside）
-- DeepSeek API（流式输出 + RAG 检索增强）
+- DeepSeek API（流式生成）
+- 阿里云百炼（`text-embedding-v3` 向量化 + `gte-rerank-v2` 重排）
+- numpy（内存矩阵余弦检索）
 - JWT 鉴权 + bcrypt 密码加密
 
 **前端**
@@ -63,6 +65,7 @@ npm run dev
 | `DEEPSEEK_API_KEY` | DeepSeek 密钥，AI 问答与打标签都需要 |
 | `DEEPSEEK_API_URL` | 默认 `https://api.deepseek.com/chat/completions` |
 | `DEEPSEEK_MODEL` | 默认 `deepseek-chat` |
+| `DASHSCOPE_API_KEY` | 阿里云百炼密钥，向量化与重排都需要，不填则 RAG 自动降级为关键词检索 |
 | `SECRET_KEY` | JWT 签名密钥，不填会用开发默认值并打印警告 |
 
 数据库连接在 `config/db_conf.py`，Redis 连接在 `config/cache_conf.py`。
@@ -70,10 +73,20 @@ npm run dev
 ## 数据初始化
 
 ```bash
-mysql -uroot -p news_app < database.sql   # 建表 + 导入新闻
-python add_tags.py                        # 给新闻打标签（调用 DeepSeek，约 400 条几分钱）
-python review_tags.py --apply             # 规则复核，修正明显错配的标签
+# 1. 建表并导入新闻（含 news_vector 向量表结构）
+mysql -uroot -p news_app < database.sql
+
+# 2. 打标签（调用 DeepSeek，403 条几分钱）
+python add_tags.py
+
+# 3. 规则复核，修正明显错配的标签
+python review_tags.py --apply
+
+# 4. 生成新闻向量写入 news_vector（约 40 秒、3.2 万 token，幂等可重复跑）
+python embed_news.py
 ```
+
+四步跑完 RAG 才是完整的。如果跳过第 4 步，`news_vector` 是空表，问答会自动降级成关键词检索——能答，但不认同义词。
 
 标签体系是 12 词固定词表：政策、经济、科技、民生、国际、军事、教育、医疗、文化、体育、环保、交通。每条新闻固定 3 个标签，同义只保留一个，便于筛选与检索。
 
@@ -102,7 +115,9 @@ python review_tags.py --apply             # 规则复核，修正明显错配的
 ├── models/          # SQLAlchemy ORM 模型
 ├── schemas/         # Pydantic 请求/响应模型
 ├── cache/           # Redis 业务缓存
-├── utils/           # 鉴权、加密、响应封装
+├── utils/           # 鉴权、加密、响应封装、限流与降级
+│   ├── vector_store.py  # 向量检索：内存矩阵 + 余弦 + Redis 查询缓存
+│   └── rerank.py        # 重排：gte-rerank-v2 交叉编码
 ├── add_tags.py      # 批量打标签脚本
 ├── review_tags.py   # 标签规则复核脚本
 ├── embed_news.py    # 批量生成新闻向量脚本
@@ -114,7 +129,7 @@ python review_tags.py --apply             # 规则复核，修正明显错配的
 
 ## 已知限制
 
-- 配图为 12 个标签 × 3 张的扁平插画（`xwzx-news/public/covers`），按标签和标题关键词分配，同一标签下若干条新闻会共用同一张图，不是逐条定制。
+- 配图为 12 个标签 × 3 张的扁平插画（`xwzx-news/public/covers`），按标签和标题关键词分配，同一标签下若干条新闻会共用同一张图，不是逐条定制。`database.sql` 里 `image` 字段是占位外链，导入后需要按标签回填成 `/covers/*.jpg` 才能和截图一致。
 - 新闻数据为静态导入，没有后台编辑与新增接口，因此缓存不做主动失效，只靠 TTL 过期。
 - 新增新闻后向量表不会自动更新，需要重跑 `python embed_news.py`（幂等，只补缺的）。
 - 浏览量按「同一 IP 30 分钟去重」计数，多设备/多 IP 仍会重复计。

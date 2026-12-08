@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS `news` (
   `category_id` INT UNSIGNED NOT NULL COMMENT '分类ID',
   `views` INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '浏览量',
   `publish_time` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发布时间',
+  `tags` VARCHAR(200) NULL DEFAULT '' COMMENT 'AI标签，逗号分隔',
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
@@ -155,9 +156,20 @@ CREATE TABLE IF NOT EXISTS `ai_chat` (
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AI聊天记录表';
 
+-- 新闻向量表（由 embed_news.py 写入，base64 存 float32）
+CREATE TABLE IF NOT EXISTS `news_vector` (
+  `news_id` INT NOT NULL COMMENT '新闻ID',
+  `model` VARCHAR(64) NOT NULL COMMENT '向量模型名',
+  `dim` INT NOT NULL COMMENT '向量维度',
+  `vec` LONGTEXT NOT NULL COMMENT 'base64 编码的 float32 向量（已单位化）',
+  `updated_at` DATETIME NOT NULL COMMENT '编码时间',
+  PRIMARY KEY (`news_id`),
+  INDEX `idx_model` (`model` ASC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='新闻向量表';
+
 -- 初始化数据
--- 插入默认新闻分类
-INSERT INTO `news_category` (`name`, `sort_order`) VALUES 
+-- 插入默认新闻分类（用 IGNORE 保证重复执行不报错）
+INSERT IGNORE INTO `news_category` (`name`, `sort_order`) VALUES 
 ('头条', 1),
 ('社会', 2),
 ('国内', 3),
