@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, AliasChoices
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config.db_conf import get_db
@@ -12,7 +12,8 @@ router = APIRouter(prefix="/api/history", tags=["history"])
 
 
 class HistoryAdd(BaseModel):
-    news_id: int
+    # 兼容前端 camelCase 与后端 snake_case 两种写法
+    news_id: int = Field(validation_alias=AliasChoices("news_id", "newsId"))
 
 
 @router.post("/add")

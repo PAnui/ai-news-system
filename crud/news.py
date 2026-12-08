@@ -1,5 +1,5 @@
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import select, func, update
+from sqlalchemy import select, func, update, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from models.news import Category, News
 from cache.news_cache import (
@@ -80,6 +80,51 @@ async def search_news_by_keyword(db: AsyncSession, keyword: str, limit: int = 3)
     return result.scalars().all()
 
 
+# ============ RAG 检索：多关键词 OR 匹配 ============
+async def search_news_by_keywords(db: AsyncSession, keywords: list[str], limit: int = 4):
+    """多关键词 OR 召回：命中任意一个词即算相关，按命中数与时间排序"""
+    if not keywords:
+        return []
+    conds = []
+    for kw in keywords[:8]:
+        conds.append(News.title.contains(kw))
+        conds.append(News.description.contains(kw))
+        conds.append(News.content.contains(kw))
+    stmt = (select(News)
+            .where(or_(*conds))
+            .order_by(News.publish_time.desc())
+            .limit(limit))
+    result = await db.execute(stmt)
+    return result.scalars().all()
+
+
+async def search_news_by_tag(db: AsyncSession, tag: str, limit: int = 4):
+    """按标签召回（RAG用）"""
+    stmt = (select(News)
+            .where(News.tags.contains(tag))
+            .order_by(News.views.desc())
+            .limit(limit))
+    result = await db.execute(stmt)
+    return result.scalars().all()
+
+
+async def get_news_by_ids(db: AsyncSession, ids: list[int]):
+    """按给定 id 顺序取新闻（向量检索结果要保持相似度排序）"""
+    if not ids:
+        return []
+    stmt = select(News).where(News.id.in_(ids))
+    rows = (await db.execute(stmt)).scalars().all()
+    order = {news_id: i for i, news_id in enumerate(ids)}
+    return sorted(rows, key=lambda n: order.get(n.id, 999))
+
+
+async def get_latest_news(db: AsyncSession, limit: int = 3):
+    """兜底：取最新的几条新闻，保证 RAG 始终有上下文"""
+    stmt = select(News).order_by(News.publish_time.desc()).limit(limit)
+    result = await db.execute(stmt)
+    return result.scalars().all()
+
+
 async def get_news_by_tag(db: AsyncSession, tag: str, skip: int = 0, limit: int = 10):
     """按标签筛选新闻"""
     stmt = (select(News)
@@ -88,3 +133,35 @@ async def get_news_by_tag(db: AsyncSession, tag: str, skip: int = 0, limit: int 
             .offset(skip).limit(limit))
     result = await db.execute(stmt)
     return result.scalars().all()
+
+
+async def get_news_count_by_tag(db: AsyncSession, tag: str):
+    """统计某个标签下的新闻数量"""
+    stmt = select(func.count(News.id)).where(News.tags.contains(tag))
+    result = await db.execute(stmt)
+    return result.scalar_one()
+
+
+# ============ 站内搜索 ============
+
+async def search_news(db: AsyncSession, keyword: str, skip: int = 0, limit: int = 10):
+    """按标题搜索，标题没命中时用摘要兜底；标题命中的排在前面"""
+    kw = keyword.strip()
+    stmt = (
+        select(News)
+        .where(or_(News.title.contains(kw), News.description.contains(kw)))
+        .order_by(News.title.contains(kw).desc(), News.publish_time.desc())
+        .offset(skip).limit(limit)
+    )
+    result = await db.execute(stmt)
+    return result.scalars().all()
+
+
+async def search_news_count(db: AsyncSession, keyword: str):
+    """搜索结果总数"""
+    kw = keyword.strip()
+    stmt = select(func.count(News.id)).where(
+        or_(News.title.contains(kw), News.description.contains(kw))
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one()

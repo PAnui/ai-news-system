@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, Query, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from config.db_conf import get_db
+from config.cache_conf import get_cache, set_cache
 from crud import news
 
 # tags 分组 标签
@@ -50,6 +51,7 @@ async def get_news_list(
 
 @router.get("/detail")
 async def get_news_detail(
+    request: Request,
     news_id: int = Query(default=..., alias="id"),
     db: AsyncSession = Depends(get_db)
 ):
@@ -57,8 +59,15 @@ async def get_news_detail(
     news_detail = await news.get_news_detail(db, news_id)
     if not news_detail:
         raise HTTPException(status_code=404, detail="新闻不存在")
-    # 浏览量+1
-    await news.increase_news_views(db, news_detail.id)
+
+    # 浏览量累加：同一 IP 30 分钟内多次刷新只算一次，避免刷量
+    client_ip = request.client.host if request.client else "unknown"
+    view_key = f"news:viewed:{news_detail.id}:{client_ip}"
+    if not await get_cache(view_key):
+        await news.increase_news_views(db, news_detail.id)
+        await set_cache(view_key, "1", expire=1800)
+        news_detail.views += 1
+
     # 相关推荐：同分类的其他新闻
     related_news = await news.get_related_news(db, news_detail.category_id, news_detail.id)
     return {
@@ -88,6 +97,38 @@ async def get_news_detail(
     }
 
 
+@router.get("/search")
+async def search_news(
+    keyword: str = Query(default="", description="搜索关键词，按标题匹配"),
+    page: int = 1,
+    page_size: int = Query(default=10, alias="pageSize", le=50),
+    db: AsyncSession = Depends(get_db)
+):
+    """站内搜索：标题优先，摘要兜底"""
+    kw = keyword.strip()
+    if not kw:
+        return {
+            "code": 200,
+            "message": "关键词为空",
+            "data": {"list": [], "keyword": "", "total": 0, "hasMore": False}
+        }
+
+    offset = (page - 1) * page_size
+    news_list = await news.search_news(db, kw, offset, page_size)
+    total = await news.search_news_count(db, kw)
+    has_more = (offset + len(news_list)) < total
+    return {
+        "code": 200,
+        "message": "success",
+        "data": {
+            "list": news_list,
+            "keyword": kw,
+            "total": total,
+            "hasMore": has_more
+        }
+    }
+
+
 @router.get("/by_tag")
 async def get_news_by_tag(
     tag: str = Query(...),
@@ -98,11 +139,15 @@ async def get_news_by_tag(
     """按标签筛选新闻"""
     offset = (page - 1) * page_size
     news_list = await news.get_news_by_tag(db, tag, offset, page_size)
+    total = await news.get_news_count_by_tag(db, tag)
+    has_more = (offset + len(news_list)) < total
     return {
         "code": 200,
         "message": "success",
         "data": {
             "list": news_list,
-            "tag": tag
+            "tag": tag,
+            "total": total,
+            "hasMore": has_more
         }
     }

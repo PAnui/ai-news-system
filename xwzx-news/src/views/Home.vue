@@ -1,15 +1,48 @@
 <template>
   <div class="home">
-    <van-nav-bar :title="$t('home.title')" fixed />
+    <van-nav-bar :title="$t('home.title')" fixed>
+      <template #right>
+        <van-icon name="search" size="20" @click="goSearch" />
+      </template>
+    </van-nav-bar>
     
     <!-- 更多选项独立div -->
-    <div class="more-options">
+    <div class="more-options" v-show="!newsStore.activeTag">
       <div class="more-tab" @click="goToCategory">
         {{ $t('home.more') }} <van-icon name="arrow" />
       </div>
     </div>
     
-    <div class="category-tabs">
+    <!-- 标签筛选：单行入口，点开折叠面板 -->
+    <div class="filter-bar">
+      <div class="filter-trigger" @click="tagPanelOpen = !tagPanelOpen">
+        <van-icon name="filter-o" />
+        <span>{{ newsStore.activeTag ? '标签：' + newsStore.activeTag : '标签筛选' }}</span>
+        <van-icon :name="tagPanelOpen ? 'arrow-up' : 'arrow-down'" />
+      </div>
+      <span v-if="newsStore.activeTag" class="filter-clear" @click="selectTag('')">
+        <van-icon name="cross" /> 清除
+      </span>
+    </div>
+
+    <div v-if="tagPanelOpen" class="filter-mask" @click="tagPanelOpen = false"></div>
+    <div v-if="tagPanelOpen" class="filter-panel">
+      <div class="filter-panel-title">按标签筛选</div>
+      <div class="filter-tags">
+        <span
+          :class="['tag-chip', { active: !newsStore.activeTag }]"
+          @click="selectTag('')"
+        >全部</span>
+        <span
+          v-for="t in TAGS"
+          :key="t"
+          :class="['tag-chip', { active: newsStore.activeTag === t }]"
+          @click="selectTag(t)"
+        >{{ t }}</span>
+      </div>
+    </div>
+
+    <div class="category-tabs" :class="{ 'hide-tab-header': !!newsStore.activeTag }">
       <van-tabs v-model:active="activeTab" sticky swipeable animated>
         <van-tab 
           v-for="(category, index) in displayCategories" 
@@ -41,7 +74,7 @@
 
 <script setup>
 import { ref, onMounted, watch, computed, onBeforeUnmount } from 'vue'
-import { useNewsStore } from '../store/modules/news'
+import { useNewsStore, TAGS } from '../store/modules/news'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import NewsItem from '../components/NewsItem.vue'
@@ -53,41 +86,7 @@ const route = useRoute()
 const { t } = useI18n()
 const activeTab = ref(0)
 const tabsTop = ref(0)
-
-// 监听路由变化
-watch(
-  () => route.query.categoryId,
-  (newCategoryId) => {
-    if (newCategoryId) {
-      const categoryId = parseInt(newCategoryId)
-      // 找到分类ID对应的索引
-      const filteredCategories = newsStore.categories.filter(category => category.name !== '更多')
-      const index = filteredCategories.findIndex(cat => cat.id === categoryId)
-      
-      if (index !== -1) {
-        // 设置activeTab为对应索引
-        activeTab.value = index
-        // 切换分类
-        newsStore.changeCategory(categoryId)
-      }
-    }
-  },
-  { immediate: true }
-)
-
-onMounted(() => {
-  // 获取新闻分类
-  newsStore.getCategories().then(() => {
-    // 获取新闻列表
-    newsStore.getNewsList()
-  })
-  
-  // 初始化位置
-  setTimeout(updateTabsPosition, 300)
-  
-  // 添加滚动事件监听
-  window.addEventListener('scroll', handleScroll)
-})
+const tagPanelOpen = ref(false)
 
 // 计算属性：显示的分类（只显示非"更多"分类）
 const displayCategories = computed(() => {
@@ -95,13 +94,23 @@ const displayCategories = computed(() => {
   return newsStore.categories.filter(category => category.name !== '更多');
 })
 
-// 计算属性：更多下拉菜单中显示的分类（只显示军事、科技、财经分类）
-const moreCategories = computed(() => {
-  return newsStore.categories.filter(category => 
-    category.name === '军事' || 
-    category.name === '科技' || 
-    category.name === '财经'
-  );
+onMounted(async () => {
+  // 先拿分类，再按路由定位 tab，最后加载列表，避免 tab 与列表不一致
+  await newsStore.getCategories()
+
+  const queryCategoryId = parseInt(route.query.categoryId)
+  if (queryCategoryId) {
+    const index = displayCategories.value.findIndex(c => c.id === queryCategoryId)
+    if (index > -1) {
+      activeTab.value = index
+      newsStore.currentCategory = queryCategoryId
+    }
+  }
+
+  newsStore.getNewsList(true)
+
+  setTimeout(updateTabsPosition, 300)
+  window.addEventListener('scroll', handleScroll)
 })
 
 // 获取分类名称的翻译
@@ -124,32 +133,23 @@ const getCategoryTranslation = (categoryName) => {
 }
     
 
+// 切换标签筛选（空串=取消）
+const selectTag = (tag) => {
+  tagPanelOpen.value = false
+  newsStore.changeTag(tag)
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
 // 跳转到分类页面
 const goToCategory = () => {
   router.push('/category')
 }
 
-// 处理标签点击事件
-const handleTabClick = (index) => {
-  // 如果不是点击"更多"选项，则关闭下拉菜单
-  if (displayCategories.value[index].name !== '更多') {
-    showDropdown.value = false
-    newsStore.changeCategory(displayCategories.value[index].id)
-  }
+// 进入搜索页
+const goSearch = () => {
+  router.push('/search')
 }
 
-// 选择更多分类中的某个分类
-const selectMoreCategory = (category) => {
-  showDropdown.value = false
-  newsStore.changeCategory(category.id)
-  
-  // 找到选中分类在原始分类中的索引
-  const index = newsStore.categories.findIndex(cat => cat.id === category.id)
-  if (index !== -1) {
-    // 直接设置activeTab为对应索引
-    activeTab.value = index
-  }
-}
 // 获取分类导航栏的位置并设置滚动监听
 const updateTabsPosition = () => {
   const tabsElement = document.querySelector('.van-tabs__wrap')
@@ -163,25 +163,15 @@ const handleScroll = () => {
   updateTabsPosition()
 }
 
-onMounted(() => {
-  newsStore.getNewsList()
-  
-  // 初始化位置
-  setTimeout(updateTabsPosition, 300)
-  
-  // 添加滚动事件监听
-  window.addEventListener('scroll', handleScroll)
-})
-
 // 组件销毁前移除事件监听
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', handleScroll)
 })
 
-// 监听分类变化
+// 监听分类变化：用 displayCategories 对齐索引（categories 里多了「更多」）
 watch(activeTab, (newVal) => {
-  const categoryId = newsStore.categories[newVal].id
-  newsStore.changeCategory(categoryId)
+  const category = displayCategories.value[newVal]
+  if (category) newsStore.changeCategory(category.id)
 })
 
 // 下拉刷新
@@ -192,17 +182,6 @@ const onRefresh = () => {
 // 上拉加载更多
 const onLoad = () => {
   newsStore.getNewsList()
-}
-
-// 切换分类
-const changeCategory = (categoryId) => {
-  // 如果点击的是"更多"选项
-  if (categoryId === 10) {
-    goToCategory()
-    return
-  }
-  
-  newsStore.changeCategory(categoryId)
 }
 </script>
 
@@ -217,6 +196,86 @@ const changeCategory = (categoryId) => {
 .category-tabs {
   margin-bottom: 10px;
   position: relative;
+}
+
+/* 标签筛选模式下隐藏分类 tab 头，避免两个筛选维度同时高亮造成误解 */
+.hide-tab-header :deep(.van-tabs__wrap) {
+  display: none;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 12px;
+  background-color: #fff;
+  border-bottom: 1px solid #f2f3f5;
+}
+
+.filter-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: #323233;
+  cursor: pointer;
+}
+
+.filter-clear {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  color: #969799;
+  cursor: pointer;
+}
+
+.filter-mask {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.25);
+  z-index: 1100;
+}
+
+.filter-panel {
+  position: fixed;
+  top: 86px;
+  left: 0;
+  right: 0;
+  padding: 10px 12px 14px;
+  background-color: #fff;
+  border-radius: 0 0 10px 10px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+  z-index: 1101;
+}
+
+.filter-panel-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #969799;
+}
+
+.filter-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tag-chip {
+  padding: 4px 12px;
+  font-size: 13px;
+  color: #646566;
+  background-color: #f7f8fa;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.tag-chip.active {
+  color: #fff;
+  background-color: #1989fa;
+  font-weight: 500;
 }
 
 :deep(.van-tabs__wrap) {

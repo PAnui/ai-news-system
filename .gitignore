@@ -24,3 +24,13 @@ xwzx-news/dist/
 
 # 临时文件
 tmp_*.png
+
+# 数据库备份（本地自用，含全量数据）
+backup_*.sql
+
+# 日志与废弃脚本
+*.log
+*.bak
+
+# 本地 token 缓存
+.token.tmp

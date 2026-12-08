@@ -30,7 +30,7 @@
       </div>
       
       <div class="cover" v-if="newsStore.newsDetail.image">
-        <img :src="newsStore.newsDetail.image" :alt="newsStore.newsDetail.title">
+        <img :src="newsStore.newsDetail.image" :alt="newsStore.newsDetail.title" @error="onImgError">
       </div>
       
       <div class="content">
@@ -100,6 +100,11 @@ const goToRelatedNews = (id) => {
 const isFavorite = computed(() => {
   return favoriteStore.isFavorite(newsId.value)
 })
+
+// 图裂时隐藏，避免破损图标
+const onImgError = (e) => {
+  e.target.style.visibility = 'hidden'
+}
 
 // 切换收藏状态
 const toggleFavorite = async () => {

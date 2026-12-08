@@ -16,6 +16,22 @@
               <span></span>
             </div>
             <div v-else v-html="formatMessage(message.content)"></div>
+            <div v-if="message.references && message.references.length" class="refs">
+              <div class="refs-title">参考来源</div>
+              <div
+                v-for="(ref, ri) in message.references"
+                :key="ref.id"
+                class="ref-card"
+                @click="goDetail(ref.id)"
+              >
+                <span class="ref-index">{{ ri + 1 }}</span>
+                <img v-if="ref.image" :src="ref.image" class="ref-thumb" @error="hideImg" />
+                <div class="ref-body">
+                  <div class="ref-name">{{ ref.title }}</div>
+                  <div class="ref-meta">{{ ref.tags }} · {{ ref.publishTime }}</div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -47,6 +63,7 @@
 
 <script setup>
 import { ref, onMounted, nextTick, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import TabBar from '../components/TabBar.vue';
 import { showToast } from 'vant';
 import * as marked from 'marked';
@@ -55,12 +72,16 @@ import { useUserStore } from '../store/user';
 
 // 聊天消息
 const messages = ref([
-  { role: 'assistant', content: '你好！我是AI助手，有什么可以帮助你的吗？' }
+  { role: 'assistant', content: '你好！我是AI助手，有什么可以帮助你的吗？', references: [] }
 ]);
 const userInput = ref('');
 const messagesContainer = ref(null);
 const isLoading = ref(false);
 const userStore = useUserStore();
+const router = useRouter();
+
+const goDetail = (id) => router.push(`/news/detail/${id}`);
+const hideImg = (e) => { e.target.style.visibility = 'hidden'; };
 
 // 格式化消息内容（支持Markdown）
 const formatMessage = (content) => {
@@ -85,7 +106,7 @@ const sendMessage = async () => {
   userInput.value = '';
   
   // 添加AI消息占位
-  messages.value.push({ role: 'assistant', content: '' });
+  messages.value.push({ role: 'assistant', content: '', references: [] });
   
   // 滚动到底部
   await nextTick();
@@ -150,6 +171,13 @@ const fetchAIResponse = async (userMessage) => {
         
         try {
           const json = JSON.parse(data);
+
+          // 后端先推来源列表，渲染成卡片放在回答下方
+          if (json.type === 'references') {
+            messages.value[messages.value.length - 1].references = json.data || [];
+            continue;
+          }
+
           // 适配阿里云DashScope的返回格式
           const content = json.choices?.[0]?.delta?.content || 
                          json.output?.text || 
@@ -246,6 +274,76 @@ onMounted(() => {
 .ai-message .message-content {
   background-color: #f2f2f2;
   color: #333;
+}
+
+/* 参考来源卡片 */
+.refs {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #d9d9d9;
+}
+
+.refs-title {
+  font-size: 12px;
+  color: #888;
+  margin-bottom: 6px;
+}
+
+.ref-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  margin-bottom: 6px;
+  background: #fff;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.ref-card:active {
+  background: #f0f0f0;
+}
+
+.ref-index {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  line-height: 18px;
+  text-align: center;
+  font-size: 11px;
+  color: #fff;
+  background: #1989fa;
+  border-radius: 50%;
+}
+
+.ref-thumb {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.ref-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.ref-name {
+  font-size: 13px;
+  color: #303133;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ref-meta {
+  font-size: 11px;
+  color: #999;
+  margin-top: 2px;
 }
 
 .input-container {

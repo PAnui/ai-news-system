@@ -1,12 +1,20 @@
 from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import datetime
 
 from models.history import History
 from models.news import News
 
 
-# 添加一条浏览记录
+# 添加一条浏览记录（同一条新闻重复浏览只更新浏览时间）
 async def add_history(db: AsyncSession, user_id: int, news_id: int):
+    existing = await db.scalar(
+        select(History).where(History.user_id == user_id, History.news_id == news_id)
+    )
+    if existing:
+        existing.view_time = datetime.now()
+        await db.commit()
+        return existing
     h = History(user_id=user_id, news_id=news_id)
     db.add(h)
     await db.commit()
